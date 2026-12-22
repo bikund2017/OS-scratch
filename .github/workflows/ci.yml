@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly full-history secret scan
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  compile-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc g++ python3
+      - name: Syntax-check all C/C++ sources
+        run: |
+          find . \( -name '*.c' -o -name '*.cpp' \) -print0 | xargs -0 -n1 -P4 sh -c 'case "$0" in *.cpp) g++ -fsyntax-only "$0";; *) gcc -fsyntax-only "$0";; esac'
+      - name: Byte-compile all Python sources
+        run: find . -name '*.py' -print0 | xargs -0 -n1 python3 -m py_compile
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
